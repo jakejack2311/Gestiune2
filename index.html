@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8">
+  <title>📦 Gestiune Produse Profesional</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  
+  <!-- Manifest -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#3498db">
+
+  <!-- Icon pentru browser -->
+  <link rel="icon" href="logo.png" type="image/png">
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 10px; background: #f4f4f9; }
+    h1 { font-size: 20px; margin:0; }
+    input, button { padding: 8px; font-size: 14px; }
+    .table-container { overflow-x:auto; max-height:300px; margin-top:5px; }
+    table { width: 100%; border-collapse: collapse; background: white; }
+    th, td { border: 1px solid #ccc; padding:5px; text-align:center; font-size:12px; }
+    th { background:#ddd; }
+    .low-stock { background:#ffcccc; }
+    #mesaj { color: green; font-weight:bold; text-align:center; margin-top:5px; }
+  </style>
+</head>
+<body>
+
+<h1>📦 Gestiune Produse Profesional</h1>
+
+<!-- Formular -->
+<div style="display:flex; flex-wrap:wrap; gap:5px; margin-bottom:5px;">
+  <input id="nume" placeholder="Nume" style="flex:2">
+  <input type="number" id="pret" placeholder="Preț" step="0.01" style="flex:1">
+  <input type="number" id="cantitate" placeholder="Cantitate" style="flex:1">
+  <input id="categorie" placeholder="Categorie" style="flex:1">
+  <input type="number" id="stocMin" placeholder="Stoc minim" value="5" style="flex:1">
+  <button onclick="adaugaProdus()" style="flex:1">Adaugă</button>
+</div>
+
+<input type="text" id="cautare" placeholder="Caută produs" oninput="afiseaza()" style="width:100%;">
+
+<div class="table-container">
+<table>
+<thead>
+<tr><th>Nume</th><th>Categorie</th><th>Preț</th><th>Cantitate</th><th>Valoare</th><th>Acțiuni</th></tr>
+</thead>
+<tbody id="tabel-produse"></tbody>
+</table>
+</div>
+
+<div style="margin-top:10px;">
+  <button onclick="exportXLSX()">Exportă Excel</button>
+  <input type="file" id="importFile" onchange="importFile(event)">
+</div>
+<p id="mesaj"></p>
+
+<script>
+let produse=[];
+
+function adaugaProdus(){
+  const nume=document.getElementById("nume").value.trim();
+  const pret=parseFloat(document.getElementById("pret").value);
+  const cantitate=parseInt(document.getElementById("cantitate").value);
+  const categorie=document.getElementById("categorie").value.trim();
+  const stocMin=parseInt(document.getElementById("stocMin").value);
+  if(nume && categorie && !isNaN(pret) && !isNaN(cantitate)){
+    produse.push({nume, pret, cantitate, categorie, stocMin});
+    afiseaza(); mesaj("Produs adăugat!");
+  } else alert("Completează toate câmpurile corect!");
+}
+
+function stergeProdus(i){produse.splice(i,1); afiseaza(); mesaj("Produs șters!");}
+function editeazaPret(i,v){produse[i].pret=parseFloat(v); afiseaza();}
+function editeazaCantitate(i,v){produse[i].cantitate=parseInt(v); afiseaza();}
+function editeazaCategorie(i,v){produse[i].categorie=v; afiseaza();}
+
+function afiseaza(){
+  const t=document.getElementById("tabel-produse");
+  const c=document.getElementById("cautare").value.toLowerCase();
+  t.innerHTML="";
+  produse.forEach((p,i)=>{
+    if(p.nume.toLowerCase().includes(c) || p.categorie.toLowerCase().includes(c)){
+      const val=p.pret*p.cantitate;
+      const cls=(p.cantitate<=p.stocMin)?'low-stock':'';
+      t.innerHTML+=`
+      <tr class="${cls}">
+        <td>${p.nume}</td>
+        <td><input value="${p.categorie}" onchange="editeazaCategorie(${i},this.value)"></td>
+        <td><input type="number" value="${p.pret}" step="0.01" onchange="editeazaPret(${i},this.value)"></td>
+        <td><input type="number" value="${p.cantitate}" onchange="editeazaCantitate(${i},this.value)"></td>
+        <td>${val.toFixed(2)}</td>
+        <td><button onclick="stergeProdus(${i})">Șterge</button></td>
+      </tr>`;
+    }
+  });
+}
+
+function mesaj(txt){const m=document.getElementById("mesaj"); m.innerText=txt; setTimeout(()=>m.innerText="",2000);}
+
+// Export Excel
+function exportXLSX(){
+  const ws=XLSX.utils.json_to_sheet(produse);
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,"Produse");
+  XLSX.writeFile(wb,"gestiune.xlsx");
+  mesaj("Excel exportat!");
+}
+
+// Import Excel
+function importFile(e){
+  const file=e.target.files[0]; if(!file) return;
+  const reader=new FileReader();
+  reader.onload=ev=>{
+    const data=new Uint8Array(ev.target.result);
+    const wb=XLSX.read(data,{type:'array'});
+    const ws=wb.Sheets[wb.SheetNames[0]];
+    const json=XLSX.utils.sheet_to_json(ws);
+    produse=json.map(p=>({nume:p.Nume||"",categorie:p.Categorie||"",pret:parseFloat(p.Preț)||0,cantitate:parseInt(p.Cantitate)||0,stocMin:p.stocMin||5}));
+    afiseaza(); mesaj("Excel importat!");
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// Înregistrare Service Worker
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register("service-worker.js")
+    .then(()=>console.log("SW înregistrat"))
+    .catch(err=>console.log("Eroare SW:",err));
+}
+</script>
+</body>
+</html>
